@@ -31,6 +31,8 @@ services:
         required: false
     environment:
       APP_ENV: ${APP_ENV:-development}
+      # Container listens on PORT; keep 8000 for the existing local port mapping.
+      PORT: "8000"
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-stt_db}
       SYNC_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-stt_db}
       STT_ENGINE: ${STT_ENGINE:-whisper}
