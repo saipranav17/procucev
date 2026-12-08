@@ -1,3 +1,10 @@
+---
+title: Procucev Speech to Text
+emoji: 🎙️
+sdk: docker
+app_port: 7860
+---
+
 # Procucev Speech-to-Text
 
 Real-time multilingual (Hindi + English code-mixed) Speech-to-Text API and dashboard. Stream microphone audio over WebSocket, get live partial/final transcripts, and save them to PostgreSQL with full CRUD history.
@@ -347,6 +354,30 @@ Then verify:
 ```bash
 curl -f http://localhost:8000/health
 ```
+
+### Deploy on Hugging Face Spaces + Neon
+
+This repo is ready to run as a **Docker Space** with a **Neon** PostgreSQL database.
+
+1. **Create the Space:** on Hugging Face, create a new Space → choose **Docker** as the SDK. The YAML front matter at the top of this README (`sdk: docker`, `app_port: 7860`) tells the Space to build the `Dockerfile` and expose port `7860`.
+2. **Create a Neon database** (or reuse an existing project) and copy its connection strings:
+   - **Pooled** connection → app/asyncpg URL, ends with `?ssl=require`:
+     `postgresql+asyncpg://USER:PASSWORD@ep-xxx-pooler.REGION.aws.neon.tech/DBNAME?ssl=require`
+   - **Direct/unpooled** connection → Alembic/psycopg2 URL, ends with `?sslmode=require`:
+     `postgresql+psycopg2://USER:PASSWORD@ep-xxx.REGION.aws.neon.tech/DBNAME?sslmode=require`
+3. **Add Space variables/secrets** (Settings → Variables and secrets):
+   | Name | Value |
+   |------|-------|
+   | `DATABASE_URL` | pooled Neon URL (`ssl=require`) — **secret** |
+   | `SYNC_DATABASE_URL` | direct Neon URL (`sslmode=require`) — **secret** |
+   | `WHISPER_MODEL` | `base` (already baked into the image) |
+   | `WHISPER_MODEL_CACHE` | `/home/user/models_cache` |
+   | `CORS_ORIGINS` | `https://your-space-name.hf.space` |
+   | `GEMINI_API_KEY` | optional; enables the Gemini engine |
+4. **Deploy.** The container starts as a non-root user (uid 1000), runs `alembic upgrade head` to create the tables, then starts Uvicorn on `PORT` (default `7860`). The Whisper `base` model is downloaded during the build, so no model download happens at runtime.
+5. **Open the Space's HTTPS URL** — HTTPS is required for browser microphone access.
+
+The app reads `DATABASE_URL`, `SYNC_DATABASE_URL`, `CORS_ORIGINS`, and `WHISPER_MODEL` from environment variables, and normalizes Neon SSL parameters (`ssl=require` for asyncpg, `sslmode=require` for psycopg2) automatically.
 
 ## Testing
 
