@@ -52,16 +52,37 @@ async def _send_error(websocket: WebSocket, code: str, message: str) -> None:
         pass
 
 
+def _resolve_client_ip(websocket: WebSocket) -> str:
+    """Resolve the real client IP, honoring proxy headers.
+
+    Behind reverse proxies (Render, Hugging Face, etc.) ``websocket.client.host``
+    is the proxy's address, which is identical for every user. Using it for the
+    per-IP connection limit would make it a global limit, so prefer the
+    client address the proxy forwards in ``X-Forwarded-For`` (first hop).
+    """
+    forwarded = websocket.headers.get("x-forwarded-for")
+    if forwarded:
+        first = forwarded.split(",")[0].strip()
+        if first:
+            return first
+    real_ip = websocket.headers.get("x-real-ip")
+    if real_ip and real_ip.strip():
+        return real_ip.strip()
+    return websocket.client.host if websocket.client else "unknown"
+
+
 @router.websocket("/ws/transcribe")
 async def websocket_transcribe(websocket: WebSocket) -> None:
     """Stream microphone audio chunks and emit live partial/final transcripts."""
     settings = get_settings()
     limiter = get_ws_rate_limiter()
-    client_ip = websocket.client.host if websocket.client else "unknown"
+    client_ip = _resolve_client_ip(websocket)
     conn_key = f"{client_ip}:{id(websocket)}"
 
+    # Accept first so a failed handshake never leaks a connection slot.
+    await websocket.accept()
+
     if not limiter.acquire_connection(client_ip):
-        await websocket.accept()
         await _send_error(
             websocket,
             "too_many_connections",
@@ -69,8 +90,6 @@ async def websocket_transcribe(websocket: WebSocket) -> None:
         )
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
-
-    await websocket.accept()
 
     query_script = websocket.query_params.get("script", "devanagari").lower()
     script_mode: ScriptMode = "hinglish" if query_script == "hinglish" else "devanagari"
