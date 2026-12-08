@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Procucev Speech-to-Text — Multilingual Hindi + English</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" x2="12" y1="19" y2="22" />
+            </svg>
+          </div>
+          <div>
+            <h1>Procucev STT</h1>
+            <p class="subtitle">Real-time Hindi + English Code-Mixed Transcription</p>
+          </div>
+        </div>
+
+        <nav class="nav-tabs" role="tablist" aria-label="Workspace pages">
+          <button
+            id="tab-record"
+            class="nav-tab active"
+            role="tab"
+            aria-selected="true"
+            data-page="record"
+          >
+            Record
+          </button>
+          <button
+            id="tab-history"
+            class="nav-tab"
+            role="tab"
+            aria-selected="false"
+            data-page="history"
+          >
+            History
+          </button>
+        </nav>
+
+        <div class="status-cluster">
+          <span id="engine-badge" class="badge badge-neutral" title="Active STT Engine">
+            Engine: loading...
+          </span>
+          <a href="/docs" target="_blank" rel="noopener" class="docs-link">API Docs</a>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- PAGE 1: RECORD -->
+        <section id="page-record" class="page active" aria-labelledby="tab-record">
+          <div class="record-grid">
+            <div class="card control-card">
+              <div class="card-header">
+                <div>
+                  <h2>Live Microphone Capture</h2>
+                  <p class="muted">
+                    Automatic language detection with VAD filtering. Streams 1.5s chunks over WebSocket.
+                  </p>
+                </div>
+                <div id="ws-status" class="ws-pill ws-idle">
+                  <span class="ws-dot"></span>
+                  <span id="ws-status-text">Ready</span>
+                </div>
+              </div>
+
+              <div id="record-error-banner" class="alert alert-error hidden" role="alert">
+                <strong id="record-error-title">Error</strong>
+                <span id="record-error-message"></span>
+              </div>
+
+              <div class="controls-row">
+                <div class="field-group">
+                  <label for="session-title-input">Session Title (optional)</label>
+                  <input
+                    id="session-title-input"
+                    type="text"
+                    maxlength="200"
+                    placeholder="Auto-generated from first spoken words if blank..."
+                  />
+                </div>
+
+                <div class="field-group">
+                  <label>Hindi Output Script</label>
+                  <div class="segmented-control" role="group" aria-label="Hindi output script">
+                    <button
+                      type="button"
+                      id="script-devanagari"
+                      class="seg-btn active"
+                      data-script="devanagari"
+                    >
+                      Devanagari (हिंदी)
+                    </button>
+                    <button
+                      type="button"
+                      id="script-hinglish"
+                      class="seg-btn"
+                      data-script="hinglish"
+                    >
+                      Romanized (Hinglish)
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="recorder-stage">
+                <button
+                  id="record-toggle-btn"
+                  type="button"
+                  class="record-btn"
+                  aria-pressed="false"
+                >
+                  <span class="record-btn-icon" aria-hidden="true"></span>
+                  <span id="record-btn-label">Start Recording</span>
+                </button>
+
+                <div class="meter-wrap">
+                  <div class="timer-row">
+                    <span id="record-timer" class="timer">00:00</span>
+                    <span id="record-hint" class="muted">Click Start and allow microphone access</span>
+                  </div>
+                  <canvas id="audio-visualizer" width="520" height="56" aria-hidden="true"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <div class="card transcript-card">
+              <div class="card-header">
+                <div class="transcript-meta">
+                  <h2>Live Transcript</h2>
+                  <div id="live-languages" class="lang-list"></div>
+                </div>
+                <div class="action-group">
+                  <button id="copy-live-btn" type="button" class="btn btn-secondary" disabled>
+                    Copy
+                  </button>
+                  <button id="clear-live-btn" type="button" class="btn btn-ghost" disabled>
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              <div id="live-transcript-box" class="transcript-surface" aria-live="polite">
+                <div id="live-empty-state" class="empty-inline">
+                  Start speaking in Hindi, English, or code-mixed Hinglish — your live transcript will appear here.
+                </div>
+                <div id="live-final-text" class="final-text"></div>
+                <div id="live-partial-text" class="partial-text"></div>
+              </div>
+
+              <div id="live-saved-banner" class="saved-banner hidden">
+                <span id="live-saved-msg">Saved to history.</span>
+                <button id="view-saved-btn" type="button" class="btn btn-link">
+                  Open History &rarr;
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 2: HISTORY -->
+        <section id="page-history" class="page hidden" aria-labelledby="tab-history">
+          <div class="card history-card">
+            <div class="history-toolbar">
+              <div>
+                <h2>Transcription History</h2>
+                <p id="history-count-label" class="muted">Loading saved transcriptions...</p>
+              </div>
+              <button id="new-manual-btn" type="button" class="btn btn-primary">
+                + New Transcription
+              </button>
+            </div>
+
+            <div class="filter-bar">
+              <div class="search-box">
+                <input
+                  id="history-search-input"
+                  type="search"
+                  placeholder="Search transcripts by title or keywords (English or हिंदी)..."
+                  aria-label="Search transcriptions"
+                />
+              </div>
+
+              <div class="sort-box">
+                <label for="history-sort-select" class="sr-only">Sort by</label>
+                <select id="history-sort-select">
+                  <option value="created_at:desc">Newest first</option>
+                  <option value="created_at:asc">Oldest first</option>
+                  <option value="duration_seconds:desc">Longest duration</option>
+                  <option value="title:asc">Title (A–Z)</option>
+                </select>
+                <button id="history-refresh-btn" type="button" class="btn btn-secondary">
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            <div id="history-loading" class="loading-state hidden">
+              <div class="spinner"></div>
+              <span>Loading transcriptions...</span>
+            </div>
+
+            <div id="history-empty" class="empty-state hidden">
+              <h3>No transcriptions found</h3>
+              <p id="history-empty-desc" class="muted">
+                Record audio on the Record tab or create a manual transcription to get started.
+              </p>
+            </div>
+
+            <div id="history-list" class="history-list"></div>
+
+            <div id="history-pagination" class="pagination-bar hidden">
+              <button id="prev-page-btn" type="button" class="btn btn-secondary">
+                &larr; Previous
+              </button>
+              <span id="page-indicator" class="muted">Page 1 of 1</span>
+              <button id="next-page-btn" type="button" class="btn btn-secondary">
+                Next &rarr;
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- MODAL: VIEW / EDIT / CREATE -->
+    <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal">
+        <div class="modal-header">
+          <h3 id="modal-title">Transcription</h3>
+          <button id="modal-close-btn" type="button" class="icon-close" aria-label="Close modal">
+            &times;
+          </button>
+        </div>
+        <form id="modal-form" class="modal-body">
+          <div class="field-group">
+            <label for="modal-field-title">Title</label>
+            <input id="modal-field-title" type="text" maxlength="250" placeholder="Auto-generated if empty" />
+          </div>
+
+          <div class="field-group">
+            <label for="modal-field-text">Transcript Text</label>
+            <textarea
+              id="modal-field-text"
+              rows="8"
+              required
+              placeholder="Enter or edit transcription text..."
+            ></textarea>
+          </div>
+
+          <div class="controls-row">
+            <div class="field-group">
+              <label for="modal-field-langs">Languages (comma-separated)</label>
+              <input id="modal-field-langs" type="text" placeholder="e.g. hi, en" />
+            </div>
+            <div id="modal-meta-block" class="field-group hidden">
+              <label>Metadata</label>
+              <div id="modal-meta-text" class="meta-readonly"></div>
+            </div>
+          </div>
+
+          <div id="modal-segments-wrap" class="segments-wrap hidden">
+            <label>Timed Segments</label>
+            <div id="modal-segments-list" class="segments-list"></div>
+          </div>
+
+          <div class="modal-footer">
+            <button id="modal-cancel-btn" type="button" class="btn btn-secondary">Close</button>
+            <button id="modal-save-btn" type="submit" class="btn btn-primary">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: DELETE CONFIRMATION -->
+    <div id="delete-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal modal-sm">
+        <div class="modal-header">
+          <h3>Delete Transcription</h3>
+          <button id="delete-close-btn" type="button" class="icon-close" aria-label="Close">
+            &times;
+          </button>
+        </div>
+        <div class="modal-body">
+          <p>
+            Are you sure you want to delete <strong id="delete-target-title">this transcription</strong>?
+            This action cannot be undone.
+          </p>
+          <div class="modal-footer">
+            <button id="delete-cancel-btn" type="button" class="btn btn-secondary">Cancel</button>
+            <button id="delete-confirm-btn" type="button" class="btn btn-danger">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST CONTAINER -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
