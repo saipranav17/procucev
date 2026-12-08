@@ -18,8 +18,9 @@ ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
-# Bake the Whisper "base" model into the image so it is not downloaded at runtime.
-RUN python -c "from faster_whisper import WhisperModel; WhisperModel('base', device='cpu', compute_type='int8', download_root='/build/models_cache')"
+# Bake the Whisper models into the image so nothing is downloaded at runtime
+# (base for the default, tiny for memory-constrained hosts like Render free).
+RUN python -c "from faster_whisper import WhisperModel; [WhisperModel(m, device='cpu', compute_type='int8', download_root='/build/models_cache') for m in ('base', 'tiny')]"
 
 # Stage 2: Minimal runtime image
 FROM python:3.11-slim AS runtime

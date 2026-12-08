@@ -39,15 +39,39 @@ class WhisperSTTEngine(BaseSTTEngine):
         """Return engine identifier including configured Whisper model size."""
         return f"whisper:{self._model_size}"
 
+    def _instantiate_model(self, *, local_files_only: bool) -> "WhisperModel":
+        """Construct a faster-whisper model, optionally restricted to the local cache."""
+        from faster_whisper import WhisperModel
+
+        try:
+            return WhisperModel(
+                self._model_size,
+                device=self._device,
+                compute_type=self._compute_type,
+                download_root=str(self._cache_dir),
+                local_files_only=local_files_only,
+            )
+        except TypeError:
+            # Older faster-whisper versions without the local_files_only argument.
+            return WhisperModel(
+                self._model_size,
+                device=self._device,
+                compute_type=self._compute_type,
+                download_root=str(self._cache_dir),
+            )
+
     def _get_or_load_model(self) -> WhisperModel:
-        """Load and cache the faster-whisper model in a thread-safe manner."""
+        """Load and cache the faster-whisper model in a thread-safe manner.
+
+        Prefer an on-disk copy (for example one baked into the image at build
+        time) so startup never blocks on a slow or blocked Hugging Face download.
+        Fall back to downloading only when the model is not already cached.
+        """
         if self._model is not None:
             return self._model
 
         with self._load_lock:
             if self._model is None:
-                from faster_whisper import WhisperModel
-
                 self._cache_dir.mkdir(parents=True, exist_ok=True)
                 logger.info(
                     "Loading faster-whisper model=%s device=%s compute_type=%s cache=%s",
@@ -56,13 +80,23 @@ class WhisperSTTEngine(BaseSTTEngine):
                     self._compute_type,
                     self._cache_dir,
                 )
-                self._model = WhisperModel(
-                    self._model_size,
-                    device=self._device,
-                    compute_type=self._compute_type,
-                    download_root=str(self._cache_dir),
-                )
-                logger.info("Loaded faster-whisper model=%s successfully.", self._model_size)
+                try:
+                    self._model = self._instantiate_model(local_files_only=True)
+                    logger.info(
+                        "Loaded faster-whisper model=%s from local cache.",
+                        self._model_size,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "Model %s not found in local cache (%s); downloading...",
+                        self._model_size,
+                        exc,
+                    )
+                    self._model = self._instantiate_model(local_files_only=False)
+                    logger.info(
+                        "Loaded faster-whisper model=%s successfully.",
+                        self._model_size,
+                    )
         return self._model
 
     async def warmup(self) -> None:

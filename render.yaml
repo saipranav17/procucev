@@ -19,12 +19,14 @@ services:
           property: connectionString
       - key: GEMINI_API_KEY
         sync: false
+      - key: WHISPER_MODEL
+        value: tiny
       - key: WHISPER_COMPUTE_TYPE
         value: int8
       - key: WHISPER_DEVICE
         value: cpu
       - key: WHISPER_MODEL_CACHE
-        value: /app/models_cache
+        value: /home/user/models_cache
       - key: WHISPER_VAD_FILTER
         value: "true"
       - key: CORS_ORIGINS
