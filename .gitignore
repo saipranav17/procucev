@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Model cache & audio artifacts
+models_cache/
+.cache/
+*.wav
+*.webm
+*.mp3
+*.ogg
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
