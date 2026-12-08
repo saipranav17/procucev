@@ -5,31 +5,80 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_PG_SCHEMES = (
+    "postgres://",
+    "postgresql://",
+    "postgresql+asyncpg://",
+    "postgresql+psycopg2://",
+)
 
-def _normalize_async_pg_url(url: str) -> str:
-    """Normalize a PostgreSQL URL to use the asyncpg driver."""
+
+def _normalize_pg_url(url: str) -> str:
+    """Return a plain ``postgresql://`` URL, rejecting anything non-PostgreSQL."""
     trimmed = url.strip()
     if trimmed.lower().startswith("sqlite"):
         raise ValueError("SQLite is not allowed; PostgreSQL is required.")
-    if trimmed.startswith("postgres://"):
-        return "postgresql+asyncpg://" + trimmed[len("postgres://") :]
-    if trimmed.startswith("postgresql://"):
-        return "postgresql+asyncpg://" + trimmed[len("postgresql://") :]
-    if trimmed.startswith("postgresql+psycopg2://"):
-        return "postgresql+asyncpg://" + trimmed[len("postgresql+psycopg2://") :]
-    if not trimmed.startswith("postgresql+asyncpg://"):
-        raise ValueError("DATABASE_URL must be a PostgreSQL connection URL.")
-    return trimmed
+    for prefix in _PG_SCHEMES:
+        if trimmed.startswith(prefix):
+            return "postgresql://" + trimmed[len(prefix) :]
+    raise ValueError("DATABASE_URL must be a PostgreSQL connection URL.")
+
+
+def _normalize_async_pg_url(url: str) -> str:
+    """Normalize a PostgreSQL URL to asyncpg and translate libpq SSL params.
+
+    Providers such as Neon emit ``?sslmode=require&channel_binding=require``.
+    asyncpg accepts ``ssl=<mode>`` but not ``sslmode``/``channel_binding``, so
+    those are translated here.
+    """
+    parts = urlsplit(_normalize_pg_url(url))
+    ssl_value: str | None = None
+    kept: list[tuple[str, str]] = []
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        lowered = key.lower()
+        if lowered == "channel_binding":
+            continue
+        if lowered in ("sslmode", "ssl"):
+            ssl_value = value
+            continue
+        kept.append((key, value))
+    if ssl_value:
+        kept.append(("ssl", ssl_value))
+    return urlunsplit(
+        ("postgresql+asyncpg", parts.netloc, parts.path, urlencode(kept), parts.fragment)
+    )
 
 
 def _to_sync_pg_url(url: str) -> str:
-    """Convert an async or plain PostgreSQL URL to psycopg2 for sync tools like Alembic."""
-    async_url = _normalize_async_pg_url(url)
-    return async_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
+    """Convert an async or plain PostgreSQL URL to psycopg2 for sync tools like Alembic.
+
+    psycopg2 uses libpq parameters, so any asyncpg ``ssl`` param is translated
+    back to ``sslmode`` and libpq-only params are preserved.
+    """
+    parts = urlsplit(_normalize_pg_url(url))
+    ssl_value: str | None = None
+    has_sslmode = False
+    kept: list[tuple[str, str]] = []
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        lowered = key.lower()
+        if lowered == "sslmode":
+            has_sslmode = True
+            kept.append((key, value))
+            continue
+        if lowered == "ssl":
+            ssl_value = value
+            continue
+        kept.append((key, value))
+    if ssl_value and not has_sslmode:
+        kept.append(("sslmode", ssl_value))
+    return urlunsplit(
+        ("postgresql+psycopg2", parts.netloc, parts.path, urlencode(kept), parts.fragment)
+    )
 
 
 class Settings(BaseSettings):
